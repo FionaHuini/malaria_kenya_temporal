@@ -1,0 +1,411 @@
+---
+title: "Tracking Malaria Risk Change in Kenya"
+subtitle: "Spatial Distribution, Temporal Change and Clustering of Malaria Risk Across Kenya Counties: Evidence from 2010, 2015 and 2019"
+author: "Fiona Huini"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    number_sections: true
+    theme: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+knitr::opts_knit$set(root.dir = 
+  "C:/Users/FIONAH/OneDrive/Desktop/Projects/malaria_kenya_temporal")
+options(progressr.enable = FALSE)
+```
+
+```{r libraries}
+library(malariaAtlas)
+library(sf)
+library(terra)
+library(tidyverse)
+library(tmap)
+library(spdep)
+library(exactextractr)
+library(leaflet)
+library(htmlwidgets)
+library(kableExtra)
+library(ggplot2)
+library(geodata)
+```
+
+```{r load-data, include=FALSE}
+# Load counties from saved file
+counties <- readRDS("data/raw/counties.rds")
+
+# Masked rasters
+pfpr_2010_masked <- rast("data/processed/pfpr_2010_masked.tif")
+pfpr_2015_masked <- rast("data/processed/pfpr_2015_masked.tif")
+pfpr_2019_masked <- rast("data/processed/pfpr_2019_masked.tif")
+```
+
+```{r download-counties, eval=FALSE, include=FALSE}
+# NOTE: Run once only if counties.rds does not exist
+counties <- gadm(country = "KEN", level = 1,
+                 path = "data/raw") |>
+            sf::st_as_sf()
+saveRDS(counties, "data/raw/counties.rds")
+```
+
+```{r download-rasters, eval=FALSE, include=FALSE}
+# NOTE: Run once only if rasters not yet downloaded
+pfpr_2010 <- getRaster(dataset_id = "Explorer__2020_Global_PfPR",
+                       shp = counties, year = 2010)
+pfpr_2015 <- getRaster(dataset_id = "Explorer__2020_Global_PfPR",
+                       shp = counties, year = 2015)
+pfpr_2019 <- getRaster(dataset_id = "Explorer__2020_Global_PfPR",
+                       shp = counties, year = 2019)
+```
+
+```{r save-raw, eval=FALSE, include=FALSE}
+# NOTE: Run once only
+writeRaster(pfpr_2010, filename = "data/raw/pfpr_2010.tif", overwrite = TRUE)
+writeRaster(pfpr_2015, filename = "data/raw/pfpr_2015.tif", overwrite = TRUE)
+writeRaster(pfpr_2019, filename = "data/raw/pfpr_2019.tif", overwrite = TRUE)
+```
+
+# Introduction
+
+Malaria remains a leading public health challenge in sub-Saharan Africa, 
+with Kenya bearing a disproportionate burden. The disease is unevenly 
+distributed across the country, driven by ecological, climatic, and 
+socioeconomic factors that vary significantly at the county level.
+
+This study examines spatial changes in malaria risk across Kenya's 47 
+counties between 2010 and 2019, using the *Plasmodium falciparum* 
+Parasite Rate (PfPR) as the primary measure of transmission intensity. 
+PfPR represents the proportion of the population testing positive for 
+*P. falciparum* malaria and is widely used as a standardised measure 
+of malaria burden in spatial epidemiology.
+
+## Research Objectives
+
+1. To map the spatial distribution of malaria risk across Kenya counties
+   for 2010, 2015 and 2019
+2. To quantify change in malaria burden at county level across the
+   three time points
+3. To identify counties with consistently high, improving, or
+   worsening malaria risk
+4. To detect spatial clustering of malaria risk using Moran's I
+   statistic and LISA analysis
+5. To produce publication-quality maps for policy communication
+
+# Data Sources
+
+## Malaria Prevalence Data
+PfPR estimates were obtained from the Malaria Atlas Project (MAP) 
+via the `malariaAtlas` R package (dataset: Explorer__2020_Global_PfPR). 
+Data represent modelled estimates at 5×5 km resolution for 2010, 
+2015 and 2019.
+
+## Administrative Boundaries
+Kenya county boundaries (n = 47) were obtained from the Global 
+Administrative Areas database (GADM version 4.1) via the `geodata` 
+R package.
+
+# Methods
+
+## Study Area
+This study covers all 47 counties of Kenya. County boundaries were 
+obtained from the Global Administrative Areas database (GADM version 
+4.1). Kenya covers approximately 580,000 km² and is administratively 
+divided into 47 counties established under the 2010 Constitution.
+
+## Data
+Malaria transmission intensity was measured using the *Plasmodium 
+falciparum* Parasite Rate (PfPR), defined as the proportion of the 
+population aged 2-10 years testing positive for *P. falciparum* 
+malaria. PfPR estimates were obtained from the Malaria Atlas Project 
+(MAP, dataset: Explorer__2020_Global_PfPR) at 5x5 km resolution for 
+three time points: 2010, 2015 and 2019.
+
+## Data Processing
+Raster data were cropped and masked to Kenya's national boundary. 
+Mean PfPR was extracted for each county using area-weighted 
+extraction via the `exactextractr` package in R.
+
+## Temporal Change Analysis
+County-level PfPR change was calculated as the arithmetic difference 
+between time points:
+
+$$\Delta PfPR = PfPR_{t2} - PfPR_{t1}$$
+
+Positive values indicate increasing malaria burden; negative values 
+indicate improvement.
+
+## Spatial Autocorrelation
+Global spatial autocorrelation was assessed using Moran's I statistic 
+for each time point. A Queen's contiguity weights matrix was 
+constructed using the `spdep` package. Local spatial clustering was 
+assessed using LISA, classifying counties at p < 0.05.
+
+## Software
+All analysis was conducted in R version 4.3.3 using the following 
+packages: `malariaAtlas`, `terra`, `sf`, `exactextractr`, `spdep`, 
+`tmap` and `leaflet`.
+
+# Results
+
+## Spatial Distribution of Malaria Risk
+
+```{r raster-maps, fig.cap="Figure 1: Raw PfPR raster distribution across Kenya for 2010, 2015 and 2019"}
+par(mfrow = c(1, 3))
+plot(pfpr_2010_masked, main = "PfPR 2010", range = c(0, 1))
+plot(pfpr_2015_masked, main = "PfPR 2015", range = c(0, 1))
+plot(pfpr_2019_masked, main = "PfPR 2019", range = c(0, 1))
+```
+
+PfPR values across Kenya counties ranged from near zero in northern 
+arid counties to above 0.39 in western counties bordering Lake 
+Victoria. Western Kenya consistently exhibited the highest malaria 
+burden across all three time points.
+
+```{r aggregate,results='hide'}
+counties$pfpr_2010 <- exact_extract(pfpr_2010_masked, counties, "mean")
+counties$pfpr_2015 <- exact_extract(pfpr_2015_masked, counties, "mean")
+counties$pfpr_2019 <- exact_extract(pfpr_2019_masked, counties, "mean")
+```
+
+```{r choropleth-maps, fig.cap="Figure 2: County-level mean PfPR across Kenya for 2010, 2015 and 2019"}
+breaks <- c(0, 0.05, 0.10, 0.20, 0.30, 0.50)
+
+m1 <- tm_shape(counties) +
+        tm_polygons(col = "pfpr_2010", title = "PfPR",palette = "YlOrRd", breaks = breaks) +
+        tm_layout(main.title = "2010", frame = FALSE,bg.color = "white", legend.outside = TRUE)
+
+m2 <- tm_shape(counties) +
+        tm_polygons(col = "pfpr_2015", title = "PfPR",palette = "YlOrRd", breaks = breaks) +
+        tm_layout(main.title = "2015", frame = FALSE,bg.color = "white", legend.outside = TRUE)
+
+m3 <- tm_shape(counties) +
+        tm_polygons(col = "pfpr_2019", title = "PfPR",palette = "YlOrRd", breaks = breaks) +
+        tm_layout(main.title = "2019", frame = FALSE,bg.color = "white", legend.outside = TRUE)
+
+tmap_arrange(m1, m2, m3, ncol = 3)
+```
+
+## Temporal Change
+
+Between 2010 and 2015, several western counties showed improvement 
+in PfPR. However, between 2015 and 2019, malaria burden increased 
+across the majority of counties.
+
+```{r change-calculation}
+counties$change_2010_2015 <- counties$pfpr_2015 - counties$pfpr_2010
+counties$change_2015_2019 <- counties$pfpr_2019 - counties$pfpr_2015
+counties$change_2010_2019 <- counties$pfpr_2019 - counties$pfpr_2010
+```
+
+```{r change-maps, fig.cap="Figure 3: Change in county-level PfPR between time points. (Blue = improvement, Red = worsening)"}
+breaks_change <- c(-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3)
+
+c1 <- tm_shape(counties) +
+        tm_polygons(col = "change_2010_2015", title = "Change",
+                    palette = "-RdBu", breaks = breaks_change) +
+        tm_layout(main.title = "2010 to 2015",
+                  frame = FALSE, bg.color = "white",
+                  legend.outside = TRUE)
+
+c2 <- tm_shape(counties) +
+        tm_polygons(col = "change_2015_2019", title = "Change",
+                    palette = "-RdBu", breaks = breaks_change) +
+        tm_layout(main.title = "2015 to 2019",
+                  frame = FALSE, bg.color = "white",
+                  legend.outside = TRUE)
+
+c3 <- tm_shape(counties) +
+        tm_polygons(col = "change_2010_2019", title = "Change",
+                    palette = "-RdBu", breaks = breaks_change) +
+        tm_layout(main.title = "2010 to 2019",
+                  frame = FALSE, bg.color = "white",
+                  legend.outside = TRUE)
+
+tmap_arrange(c1, c2, c3, ncol = 3)
+```
+
+## Spatial Clustering
+
+Global Moran's I indicated statistically significant spatial 
+clustering of malaria risk in all three years:
+
+| Year | Moran's I | p-value |
+|------|-----------|---------|
+| 2010 | 0.563 | < 0.001 |
+| 2015 | 0.564 | < 0.001 |
+| 2019 | 0.661 | < 0.001 |
+
+```{r spatial-weights}
+nb      <- poly2nb(counties, queen = TRUE)
+weights <- nb2listw(nb, style = "W", zero.policy = TRUE)
+```
+
+```{r morans-i}
+moran_2010 <- moran.test(counties$pfpr_2010, weights, zero.policy = TRUE)
+moran_2015 <- moran.test(counties$pfpr_2015, weights, zero.policy = TRUE)
+moran_2019 <- moran.test(counties$pfpr_2019, weights, zero.policy = TRUE)
+
+moran_2010
+moran_2015
+moran_2019
+```
+
+```{r lisa-calculation}
+lisa_2019 <- localmoran(counties$pfpr_2019, weights)
+
+counties$pfpr_std <- scale(counties$pfpr_2019)
+counties$lag_pfpr <- lag.listw(weights, counties$pfpr_std)
+counties$lisa_cluster <- "Not significant"
+
+counties$lisa_cluster[
+  counties$pfpr_std > 0 & counties$lag_pfpr > 0 &
+  lisa_2019[,5] < 0.05] <- "High-High"
+
+counties$lisa_cluster[
+  counties$pfpr_std < 0 & counties$lag_pfpr < 0 &
+  lisa_2019[,5] < 0.05] <- "Low-Low"
+
+counties$lisa_cluster[
+  counties$pfpr_std > 0 & counties$lag_pfpr < 0 &
+  lisa_2019[,5] < 0.05] <- "High-Low"
+
+counties$lisa_cluster[
+  counties$pfpr_std < 0 & counties$lag_pfpr > 0 &
+  lisa_2019[,5] < 0.05] <- "Low-High"
+```
+
+```{r lisa-map, fig.cap="Figure 4: LISA spatial cluster map of malaria risk 2019"}
+ggplot(counties) +
+  geom_sf(aes(fill = lisa_cluster), color = "white", size = 0.2) +
+  scale_fill_manual(values = c(
+    "High-High"       = "red",
+    "Low-Low"         = "blue",
+    "High-Low"        = "orange",
+    "Low-High"        = "lightblue",
+    "Not significant" = "grey80")) +
+  theme_minimal() +
+  labs(title = "LISA Cluster Map of Malaria Risk (2019)",
+       fill  = "Cluster Type")
+```
+
+LISA analysis identified 7 statistically significant High-High 
+spatial clusters, all concentrated within the Lake Victoria basin: 
+Bungoma, Busia, Homa Bay, Kakamega, Kisumu, Siaya and Vihiga.
+
+```{r summary-table}
+summary_table <- counties |>
+  st_drop_geometry() |>
+  select(NAME_1, pfpr_2010, pfpr_2015, pfpr_2019,
+         change_2010_2019, lisa_cluster) |>
+  mutate(
+    pfpr_2010        = round(pfpr_2010, 3),
+    pfpr_2015        = round(pfpr_2015, 3),
+    pfpr_2019        = round(pfpr_2019, 3),
+    change_2010_2019 = round(change_2010_2019, 3)
+  ) |>
+  arrange(desc(pfpr_2019))
+
+summary_table |>
+  kable(col.names = c("County", "PfPR 2010", "PfPR 2015",
+                      "PfPR 2019", "Change 2010-2019",
+                      "Cluster Type"),
+        caption = "Table 1: County-level Malaria Risk (PfPR) 2010-2019") |>
+  kable_styling(bootstrap_options = c("striped", "hover"),
+                full_width = FALSE) |>
+  row_spec(which(summary_table$lisa_cluster == "High-High"),
+           bold = TRUE, color = "white", background = "#d73027")
+```
+
+```{r save-counties, include=FALSE}
+saveRDS(counties, "data/processed/counties_final.rds")
+write.csv(summary_table, "outputs/tables/county_pfpr_summary.csv",
+          row.names = FALSE)
+```
+
+```{r interactive-map, fig.cap="Figure 5: Interactive county-level PfPR map for 2019"}
+counties <- sf::st_transform(counties, crs = 4326)
+
+counties$popup_text <- paste0(
+  "<b>", counties$NAME_1, "</b><br/>",
+  "PfPR 2010: ", round(counties$pfpr_2010, 3), "<br/>",
+  "PfPR 2015: ", round(counties$pfpr_2015, 3), "<br/>",
+  "PfPR 2019: ", round(counties$pfpr_2019, 3), "<br/>",
+  "Change 2010-2019: ", round(counties$change_2010_2019, 3), "<br/>",
+  "Cluster: ", counties$lisa_cluster)
+
+pal <- colorNumeric(palette = "YlOrRd", domain = counties$pfpr_2019)
+
+leaflet_map <- leaflet(counties) |>
+  addProviderTiles(providers$CartoDB.Positron) |>
+  addPolygons(
+    fillColor   = ~pal(pfpr_2019),
+    fillOpacity = 0.7,
+    color       = "white",
+    weight      = 1,
+    popup       = ~popup_text,
+    highlight   = highlightOptions(
+      weight = 3, color = "black", bringToFront = TRUE)) |>
+  addLegend(pal = pal, values = ~pfpr_2019,
+            title = "PfPR 2019", position = "bottomright")
+
+leaflet_map
+```
+
+```{r save-widget, eval=FALSE, include=FALSE}
+saveWidget(leaflet_map,
+           file = "outputs/maps/03_interactive_pfpr_2019.html",
+           selfcontained = TRUE)
+```
+
+# Discussion
+
+This study examined the spatial distribution and temporal change of 
+malaria risk across Kenya's 47 counties between 2010 and 2019 using 
+PfPR as a standardised measure of transmission intensity.
+
+## Key Findings
+
+The most striking finding is the geographic concentration of malaria 
+burden within the Lake Victoria basin. The seven counties identified 
+as High-High spatial clusters: Bungoma, Busia, Homa Bay, Kakamega, 
+Kisumu, Siaya and Vihiga share ecological characteristics conducive 
+to *Anopheles* mosquito breeding, including proximity to standing 
+water, high humidity and warm temperatures year-round.
+
+The temporal pattern reveals a concerning trend. While several 
+counties showed improvement between 2010 and 2015, possibly 
+reflecting the impact of scaled-up malaria interventions during that 
+period, the 2015-2019 period showed a reversal in most high-burden 
+counties. This resurgence warrants further investigation and may 
+reflect insecticide resistance, reduced intervention coverage, or 
+changes in healthcare-seeking behaviour.
+
+The strengthening of spatial clustering over time (Moran's I 
+increasing from 0.563 in 2010 to 0.661 in 2019) suggests that 
+malaria risk is becoming increasingly spatially polarised. 
+This has direct implications for targeted intervention strategies.
+
+## Limitations
+
+1. This analysis uses three time points only, limiting the strength 
+   of temporal trend inference. Results should be interpreted as 
+   cross-sectional snapshots rather than a continuous time series.
+2. PfPR estimates are model-derived rather than direct surveillance 
+   records, introducing uncertainty particularly in data-sparse areas.
+3. County-level aggregation masks within-county heterogeneity that 
+   may be epidemiologically important.
+
+# Conclusion
+
+This study demonstrates persistent and spatially concentrated malaria 
+burden in western Kenya, with seven Lake Victoria basin counties 
+consistently forming statistically significant High-High spatial 
+clusters between 2010 and 2019. The observed resurgence of malaria 
+risk between 2015 and 2019, combined with strengthening spatial 
+clustering, suggests that current intervention strategies may be insufficient to sustain earlier gains.
+
+These findings support a geographically targeted approach to malaria control in Kenya, with priority resource allocation to the Lake Victoria basin counties. Further analysis incorporating annual data, sub-county data, and covariates such as rainfall, poverty and healthcare access to will give more insights on the drivers of spatial 
+heterogeneity in malaria risk.
